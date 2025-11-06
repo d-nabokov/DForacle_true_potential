@@ -5,8 +5,14 @@ import numpy as np
 from simulate_rs import DecoderKyberB2SW2, DecoderKyberB2SW4, DecoderKyberB3SW4
 
 
-def sample_coef_static(expected, pr_oracle):
-    return tuple(pr_oracle.predict_bit(val, i) for i, val in enumerate(expected))
+def sample_coef_static(oracle_func, expected):
+    y = []
+    pr0 = []
+    for x in expected:
+        y_bit, pr0_bit = oracle_func(x)
+        y.append(y_bit)
+        pr0.append(pr0_bit)
+    return tuple(y), pr0
 
 
 def bit_tuple_to_int(t):

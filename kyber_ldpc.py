@@ -37,56 +37,43 @@ from simulate.max_likelihood import (
     SimpleOracle,
     pr_cond_yx,
     s_distribution_for_all_y,
-    s_distribution_from_hard_y,
 )
 
 from src.adaptive_search_for_encoding import (
-    MILP_create_model,
-    MILP_run_model,
     classify_pmf,
     efficient_joint_pmfs,
     most_promising_direction,
     most_promising_two_directions,
-    precompute_mask_and_directions,
-    primitive_tuple,
 )
 from src.kyber_encodings import (
     ETA,
     KYBER_K,
     SMALLEST_THRESHOLD,
     Z_BOUND,
-    anticyclic_shift_multi,
+    accumulate_until_desired_rho,
     build_z_values_arr,
     center,
     compress,
     decompress,
     du,
-    encoding_for_compound_split,
     entropy,
     get_inequalities,
     inequalities_to_split,
     k,
     marginal_pmf,
-    marginal_pmfs,
     multibit_encoding,
     n,
     potential_z_coefs,
     secret_joint_range,
-    split_from_canonical,
 )
 from src.kyber_oracle import (
     KyberOracle,
     build_arbitrary_combination_ciphertext,
     build_full_rotate_ciphertext,
-    decision_from_soft,
-    pr_cond_yx_soft,
     read_sk,
-    single_decision_from_soft,
 )
 from src.ldpc import (
     bit_tuple_to_int,
-    compute_pairs,
-    generate_ldpc_block,
     generate_ldpc_matrix,
     ldpc_decode,
     sample_coef_static,
@@ -132,8 +119,35 @@ def has_length_4_cycle(res_idxs):
     return False  # No length-4 cycles found
 
 
-p = 0.95
-pr_oracle = SimpleOracle(p)
+def make_plain_oracle(pr_oracle, cfg):
+    def fn(expect):
+        y = pr_oracle.predict_bit(expect, pos=0)
+        pr0 = pr_oracle.prob_of(0, y, pos=0)
+        return y, pr0
+
+    return fn
+
+
+def make_accumulated_oracle(pr_oracle, cfg):
+    def fn(expect):
+        pr0 = accumulate_until_desired_rho(pr_oracle, expect, cfg.rho_repeated, pos=0)
+        y = int(pr0 < 0.5)
+        return y, pr0
+
+    return fn
+
+
+rho = 0.95
+# rho = 0.51
+pr_oracle = SimpleOracle(rho)
+
+rho_repeated = cfg.rho_repeated
+if rho_repeated is None:
+    oracle_func = make_plain_oracle(pr_oracle, cfg)
+    rho_final = rho
+else:
+    oracle_func = make_accumulated_oracle(pr_oracle, cfg)
+    rho_final = rho_repeated
 
 sk_len = n * KYBER_K
 assert k == KYBER_K or k == KYBER_K, "Need to add support for Kyber1024"
@@ -203,7 +217,7 @@ if cfg.enable_full_rotation:
     )
     full_rotation_split = inequalities_to_split(full_rotation_inequalities)
 
-max_info_per_call = 1 - entropy([p, 1 - p])
+max_info_per_call = 1 - entropy([rho, 1 - rho])
 theoretical_num_of_calls = n * k * entropy(prob_s) / max_info_per_call
 print(f"Theory suggest that the minimum number of calls is {theoretical_num_of_calls}")
 
@@ -277,58 +291,6 @@ if not cfg.use_random_shuffle:
     additional_checks = generate_ldpc_matrix(
         sk_len, joint_weight, additional_batches, full_rotation_checks, random
     )
-# print(additional_checks)
-
-# print(has_length_4_cycle(full_rotation_checks + additional_checks))
-# exit()
-# additional_checks = []
-
-# proto_path = "proto.txt"
-# with open(proto_path, "wt") as f:
-#     print(f"{additional_batches} {joint_weight}", file=f)
-#     print("dense", file=f)
-#     for _ in range(additional_batches):
-#         print(" ".join(map(str, [1] * joint_weight)), file=f)
-# # precomputed seed that result in success first try
-# if additional_batches == 1:
-#     initial_seed = 24
-# elif additional_batches == 2:
-#     initial_seed = 24
-# elif additional_batches == 3:
-#     initial_seed = 61
-# elif additional_batches == 4:
-#     initial_seed = 223
-# elif additional_batches == 5:
-#     initial_seed = 245
-# else:
-#     initial_seed = 0
-# while True:
-#     random.seed(initial_seed)
-#     additional_checks = generate_ldpc_from_protograph(proto_path, batch_checks_num)
-#     # if not check_length_4_cycle_for_additional_checks(additional_checks):
-#     if has_length_4_cycle(additional_checks):
-#         initial_seed += 1
-#     else:
-#         break
-# print(f"succeded with seed {initial_seed}")
-
-# if has_length_4_cycle(full_rotation_checks + additional_checks):
-#     print("a cycle!")
-# else:
-#     print("no cycles")
-# exit()
-
-# for _ in range(additional_batches):
-#     new_block, used_pairs = generate_ldpc_block(
-#         set([(174, 490), (170, 593)]),
-#         n_rows=batch_checks_num,
-#         row_weight=joint_weight,
-#         rng=random,
-#     )
-#     additional_checks.extend(new_block)
-#     seen_pairs = used_pairs
-
-# print("Precomputation is done, going to the recovery")
 random.seed(cfg.seed)
 
 if not cfg.simulate_oracle and cfg.keys_to_test > 1:
@@ -366,8 +328,10 @@ for key_idx in range(test_keys):
         t0 = time.perf_counter_ns()
         checks, split = full_rotation_checks, full_rotation_split
         check_encoding = multibit_encoding(split)
-        pickled_filename = f"cond_prob_all_k{k}_y_0{int(p * 100)}_{len(split)}bits"
-        if p == 0.95 and len(split) in [6, 7, 8, 9, 10]:
+        pickled_filename = (
+            f"cond_prob_all_k{k}_y_0{int(rho_final * 100)}_{len(split)}bits"
+        )
+        if rho_final == 0.95 and len(split) in [6, 7, 8, 9, 10]:
             if os.path.exists(pickled_filename):
                 with open(pickled_filename, "rb") as f:
                     all_y_pmf, pr_y = pickle.load(f)
@@ -390,7 +354,7 @@ for key_idx in range(test_keys):
                 for var_idx in check_idxs:
                     enc_idx = enc_idx * coef_support_size + (sk[var_idx] + ETA)
                 x = check_encoding[enc_idx]
-                y = sample_coef_static(x, pr_oracle)
+                y, pr0 = sample_coef_static(oracle_func, x)
             else:
                 y = []
                 enc_idx = 0
@@ -433,12 +397,21 @@ for key_idx in range(test_keys):
                 for x_val, y_val in zip(x, y):
                     if x_val == y_val:
                         num_accurate_calls += 1
+                pr0 = []
+                for y_bit in y:
+                    pr0.append(rho_final if y_bit == 0 else 1 - rho_final)
 
             y_idx = bit_tuple_to_int(y)
             pmf = all_y_pmf[y_idx]
 
             channel_pmf = np.array(
-                list(pr_cond_yx(y, x, pr_oracle) for x in check_encoding)
+                list(
+                    prod(
+                        pr0_bit if x_bit == 0 else 1 - pr0_bit
+                        for pr0_bit, x_bit in zip(pr0, x)
+                    )
+                    for x in check_encoding
+                )
             )
             channel_pmf /= sum(channel_pmf)
             check_variables.append(channel_pmf)
@@ -538,7 +511,7 @@ for key_idx in range(test_keys):
                 for var_idx in check_idxs:
                     enc_idx = enc_idx * coef_support_size + (sk[var_idx] + ETA)
                 x = encoding[enc_idx]
-                y = pr_oracle.predict_bit(x, 0)
+                y, pr0 = oracle_func(x)
             else:
                 ct = build_arbitrary_combination_ciphertext(
                     z_values,
@@ -549,6 +522,7 @@ for key_idx in range(test_keys):
                     oracle,
                 )
                 y = oracle.query(ct)
+                pr0 = rho_final if y == 0 else 1 - rho_final
                 pr_oracle.oracle_calls += 1
 
                 enc_idx = 0
@@ -573,7 +547,7 @@ for key_idx in range(test_keys):
 
             y_statistic[y] += 1
 
-            channel_pmf = np.array(list(pr_oracle.prob_of(x, y, 0) for x in encoding))
+            channel_pmf = np.array(list(pr0 if x == 0 else 1 - pr0 for x in encoding))
             channel_pmf /= sum(channel_pmf)
             check_variables.append(channel_pmf)
 
@@ -719,7 +693,7 @@ for key_idx in range(test_keys):
                 for var_idx in check_idxs:
                     enc_idx = enc_idx * coef_support_size + (sk[var_idx] + ETA)
                 x = encoding[enc_idx]
-                y = sample_coef_static(x, pr_oracle)
+                y, pr0 = sample_coef_static(oracle_func, x)
             else:
                 y = []
                 for z_values in z_values_arr:
@@ -734,6 +708,9 @@ for key_idx in range(test_keys):
                     response = oracle.query(ct)
                     pr_oracle.oracle_calls += 1
                     y.append(response)
+                pr0 = []
+                for y_bit in y:
+                    pr0.append(rho_final if y_bit == 0 else 1 - rho_final)
                 enc_idx = 0
                 for var_idx in check_idxs:
                     enc_idx = enc_idx * coef_support_size + (sk[var_idx] + ETA)
@@ -744,7 +721,15 @@ for key_idx in range(test_keys):
             for y_val in y:
                 y_statistic[y_val] += 1
 
-            channel_pmf = np.array(list(pr_cond_yx(y, x, pr_oracle) for x in encoding))
+            channel_pmf = np.array(
+                list(
+                    prod(
+                        pr0_bit if x_bit == 0 else 1 - pr0_bit
+                        for pr0_bit, x_bit in zip(pr0, x)
+                    )
+                    for x in encoding
+                )
+            )
             channel_pmf /= sum(channel_pmf)
             check_variables.append(channel_pmf)
     time_batches_total += time.perf_counter_ns() - t2

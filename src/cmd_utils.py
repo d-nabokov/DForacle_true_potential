@@ -36,6 +36,7 @@ class Config:
     port: int = 3334
     enable_full_rotation: bool = True
     print_diff: bool = True
+    rho_repeated: float = None
 
 
 def get_config(argv) -> Config:
@@ -134,6 +135,12 @@ def get_config(argv) -> Config:
         type=int,
         default=Config.port,
         help="If oracle is not simulated, start listener on defined port to communicate (i.e. send ciphertext, get a 0/1 result)",
+    )
+    p.add_argument(
+        "--rho_repeated",
+        type=float,
+        default=Config.rho_repeated,
+        help="For the simulated oracle repeat the calls until maximum likelihood reaches desired accuracy, i.e., create more accurate oracle from the existing one",
     )
 
     args = p.parse_args(argv)  # let argparse pull from sys.argv when argv is None

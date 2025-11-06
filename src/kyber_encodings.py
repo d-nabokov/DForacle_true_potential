@@ -1,10 +1,10 @@
 import itertools as it
 from collections import defaultdict
-from math import comb, log, prod
+from math import comb, exp, log, prod
 
 import numpy as np
 
-KYBER_K = 2
+KYBER_K = 3
 
 if KYBER_K == 2:
     # Kyber-512 params
@@ -373,3 +373,35 @@ def rearrange_tuple(original_tuple, n, variables, reverse=None, permute=None):
 
     # Flatten back to tuple
     return tuple(array.flatten())
+
+
+def posterior_from_llr(llr: float):
+    """Return P(x=0) from LLR = ln(P0/P1). Numerically stable enough here."""
+    p0 = 1.0 / (1.0 + exp(-llr))
+    return p0
+
+
+def accumulate_until_desired_rho(pr_oracle, x_expect, rho_repeated: float, pos=0):
+    """Call oracle until we reach specified accuracy"""
+    rho = pr_oracle.p
+
+    s = log((1.0 - rho) / rho)
+    llr = 0
+    llr_threshold = log(rho_repeated / (1.0 - rho_repeated))
+
+    n = n0 = n1 = 0
+    while True:
+        y = pr_oracle.predict_bit(actual_bit=x_expect, pos=pos)
+        n += 1
+        if y == 0:
+            n0 += 1
+            llr -= s
+        else:
+            n1 += 1
+            llr += s
+
+        # check stopping
+        if llr >= llr_threshold:
+            return posterior_from_llr(llr)
+        if llr <= -llr_threshold:
+            return posterior_from_llr(llr)
