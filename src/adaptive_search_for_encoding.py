@@ -1,10 +1,10 @@
 import itertools as it
 from functools import reduce
 
-import gurobipy as gp
+# import gurobipy as gp
 import numpy as np
-from gurobipy import GRB, quicksum
 
+# from gurobipy import GRB, quicksum
 from src.kyber_encodings import (
     ETA,
     oracle_threshold,
@@ -82,81 +82,81 @@ def most_promising_two_directions(mask, Z, joint_pmf):
     return best_pr, best_z, np.column_stack((mask[best_pr_idx], mask[second_best_idx]))
 
 
-def MILP_create_model(threshold, joint_weight):
-    THRESHOLD = threshold
-    ABS_Z_BOUND = oracle_threshold // ETA
+# def MILP_create_model(threshold, joint_weight):
+#     THRESHOLD = threshold
+#     ABS_Z_BOUND = oracle_threshold // ETA
 
-    joint_size = (2 * ETA + 1) ** joint_weight
+#     joint_size = (2 * ETA + 1) ** joint_weight
 
-    model = gp.Model("halfspace_50_50")
-    model.Params.OutputFlag = 1
+#     model = gp.Model("halfspace_50_50")
+#     model.Params.OutputFlag = 1
 
-    z = model.addVars(
-        int(joint_weight), lb=-ABS_Z_BOUND, ub=ABS_Z_BOUND, vtype=GRB.INTEGER, name="z"
-    )
-    allowed_vals = sorted(
-        {+c for c in potential_z_coefs} | {-c for c in potential_z_coefs}
-    )
-    K = len(allowed_vals)
-    w = model.addVars(int(joint_weight), K, vtype=GRB.BINARY, name="w")
-    for j in range(joint_weight):
-        # pick exactly one value
-        model.addConstr(w.sum(j, "*") == 1, name=f"pick_one_{j}")
-        # link z_j to the chosen value
-        model.addConstr(
-            z[j] == gp.quicksum(allowed_vals[k] * w[j, k] for k in range(K)),
-            name=f"value_match_{j}",
-        )
+#     z = model.addVars(
+#         int(joint_weight), lb=-ABS_Z_BOUND, ub=ABS_Z_BOUND, vtype=GRB.INTEGER, name="z"
+#     )
+#     allowed_vals = sorted(
+#         {+c for c in potential_z_coefs} | {-c for c in potential_z_coefs}
+#     )
+#     K = len(allowed_vals)
+#     w = model.addVars(int(joint_weight), K, vtype=GRB.BINARY, name="w")
+#     for j in range(joint_weight):
+#         # pick exactly one value
+#         model.addConstr(w.sum(j, "*") == 1, name=f"pick_one_{j}")
+#         # link z_j to the chosen value
+#         model.addConstr(
+#             z[j] == gp.quicksum(allowed_vals[k] * w[j, k] for k in range(K)),
+#             name=f"value_match_{j}",
+#         )
 
-    abs_z = model.addVars(int(joint_weight), vtype=GRB.INTEGER, name="|z|")
-    for j in range(joint_weight):
-        model.addGenConstrAbs(abs_z[j], z[j])  # |z_j|  =  abs_z[j]
-    model.addConstr(abs_z.sum() <= ABS_Z_BOUND)
+#     abs_z = model.addVars(int(joint_weight), vtype=GRB.INTEGER, name="|z|")
+#     for j in range(joint_weight):
+#         model.addGenConstrAbs(abs_z[j], z[j])  # |z_j|  =  abs_z[j]
+#     model.addConstr(abs_z.sum() <= ABS_Z_BOUND)
 
-    # Binary indicator y_j: 1 ↔ dot(z, s_j) > 0.
-    y = model.addVars(joint_size, vtype=GRB.BINARY, name="y")
+#     # Binary indicator y_j: 1 ↔ dot(z, s_j) > 0.
+#     y = model.addVars(joint_size, vtype=GRB.BINARY, name="y")
 
-    # Probability that the inequality holds.
-    P = model.addVar(lb=0.0, ub=1.0, vtype=GRB.CONTINUOUS, name="P")
+#     # Probability that the inequality holds.
+#     P = model.addVar(lb=0.0, ub=1.0, vtype=GRB.CONTINUOUS, name="P")
 
-    # Objective variable d = |P − 0.5|.
-    d = model.addVar(lb=0.0, ub=1.0, vtype=GRB.CONTINUOUS, name="w")
+#     # Objective variable d = |P − 0.5|.
+#     d = model.addVar(lb=0.0, ub=1.0, vtype=GRB.CONTINUOUS, name="w")
 
-    # Big‑M linkage constraints.
-    for i, s in enumerate(secret_joint_range(ETA, weight=joint_weight)):
-        dot = quicksum(z[j] * s[j] for j in range(joint_weight))
-        model.addGenConstrIndicator(y[i], True, dot >= THRESHOLD + 1)
-        model.addGenConstrIndicator(y[i], False, dot <= THRESHOLD)
+#     # Big‑M linkage constraints.
+#     for i, s in enumerate(secret_joint_range(ETA, weight=joint_weight)):
+#         dot = quicksum(z[j] * s[j] for j in range(joint_weight))
+#         model.addGenConstrIndicator(y[i], True, dot >= THRESHOLD + 1)
+#         model.addGenConstrIndicator(y[i], False, dot <= THRESHOLD)
 
-    # Linearize absolute deviation.
-    model.addConstr(d >= P - float(0.5), name="abs_pos")
-    model.addConstr(d >= float(0.5) - P, name="abs_neg")
+#     # Linearize absolute deviation.
+#     model.addConstr(d >= P - float(0.5), name="abs_pos")
+#     model.addConstr(d >= float(0.5) - P, name="abs_neg")
 
-    # Objective: minimize d.
-    model.setObjective(d, GRB.MINIMIZE)
+#     # Objective: minimize d.
+#     model.setObjective(d, GRB.MINIMIZE)
 
-    handles = dict(z=z, y=y, P=P)
-    return model, handles
+#     handles = dict(z=z, y=y, P=P)
+#     return model, handles
 
 
-def MILP_run_model(model, handles, joint_pmf):
-    y = handles["y"]
-    P = handles["P"]
-    z = handles["z"]
+# def MILP_run_model(model, handles, joint_pmf):
+#     y = handles["y"]
+#     P = handles["P"]
+#     z = handles["z"]
 
-    # model = model.copy()
-    # Define P as the expected value of y.
-    model.addConstr(P == quicksum(pr * y[i] for i, pr in enumerate(joint_pmf)))
-    model.optimize()
+#     # model = model.copy()
+#     # Define P as the expected value of y.
+#     model.addConstr(P == quicksum(pr * y[i] for i, pr in enumerate(joint_pmf)))
+#     model.optimize()
 
-    if model.Status == GRB.OPTIMAL:
-        z_opt = [int(round(z[i].X)) for i in range(len(z))]
-        model_pr = P.X
+#     if model.Status == GRB.OPTIMAL:
+#         z_opt = [int(round(z[i].X)) for i in range(len(z))]
+#         model_pr = P.X
 
-        return model_pr, z_opt
-    else:
-        print("Model did not reach optimality. Status code:", model.Status)
-        return None, None
+#         return model_pr, z_opt
+#     else:
+#         print("Model did not reach optimality. Status code:", model.Status)
+#         return None, None
 
 
 def pmf_mean(pmf):

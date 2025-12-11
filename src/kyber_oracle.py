@@ -6,8 +6,6 @@ import time
 from math import exp, log
 from typing import List, Sequence, Union
 
-import psutil
-
 from src.kyber_lib_functions import (
     KYBER_INDCPA_BYTES,
     KYBER_N,

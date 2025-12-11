@@ -3,6 +3,8 @@ Prefetcher (DMP). The attack was tested on MacBook Air with Apple M1.
 
 ## Installation
 
+For the ease of testing, one can use a frozen repository with all dependencies that supports Docker: https://doi.org/10.5281/zenodo.17899501
+
 The code depends on the modified version of the SCA-LDPC framework available at https://github.com/d-nabokov/SCA-LDPC, which provides a belief propagation decoder working over joint distribution of few secret variables (instead of considering only the sum), plus more optimizations. Our code implicitly assumes that there is already set-up and compiled framework available at `../SCA-LDPC` path. 
 
 Before running the code, make sure to run the following command to activate the virtual environment provided by SCA-LDPC framework
@@ -28,7 +30,7 @@ For Kyber768, run
 python kyber_ldpc.py --use_random_shuffle=1 --print_intermediate_info=0 --entropy_threshold=1.1 --batch_num_for_full_ldpc 4 7 --record_intermediate_batches=0 --max_additional_batches=35 --keys_to_test=100 --try_fix_unreliable_on_last_batch=1 --enable_full_rotation=1 --simulate_oracle=1 > kyber768_100.txt
 ```
 
-The figures can be produced by 
+The figures can be produced by the following commands (for it to work, you need instead run commands from above with `--record_intermediate_batches=1`; note: this takes significantly more time as the code tries to run full LDPC decoding after each batch which is computationally expensive)
 ```
 python plot_result.py --save --prefix "kyber512" kyber512_100.txt --dist 2 4
 python plot_result.py --save --prefix "kyber768" kyber768_100.txt --dist 2 4

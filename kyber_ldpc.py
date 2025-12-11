@@ -7,6 +7,8 @@ import time
 from collections import defaultdict
 from math import prod
 
+from tqdm import tqdm
+
 from src.cmd_utils import get_config
 
 cfg = get_config(sys.argv[1:])
@@ -302,7 +304,11 @@ if not cfg.simulate_oracle:
 
 ct_info = open("ct_info.txt", "wt")
 y_statistic = defaultdict(int)
-for key_idx in range(test_keys):
+
+keys_pbar = tqdm(range(test_keys), desc="Total Progress", unit="key", position=0)
+for key_idx in keys_pbar:
+    keys_pbar.set_description(f"Processing Key {key_idx}/{test_keys}")
+
     intermediate_sk = []
     differences_for_batch = []
     oracle_calls_for_batch = []
@@ -348,7 +354,7 @@ for key_idx in range(test_keys):
 
         all_checks.extend(checks)
         ct_idx = 0
-        for check_idxs in checks:
+        for check_idxs in tqdm(checks, desc="Full Rotation", leave=False, position=1):
             if cfg.simulate_oracle:
                 enc_idx = 0
                 for var_idx in check_idxs:
@@ -433,7 +439,9 @@ for key_idx in range(test_keys):
         sk_decoded_marginals = secret_variables
 
     t2 = time.perf_counter_ns()
-    for batch_no in range(additional_batches):
+    for batch_no in tqdm(
+        range(additional_batches), desc="Batches", leave=False, position=1
+    ):
         if cfg.print_intermediate_info:
             print(f"{batch_no=}")
         if cfg.use_random_shuffle:
